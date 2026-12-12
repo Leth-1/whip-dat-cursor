@@ -70,3 +70,4 @@ Settings are stored in `%APPDATA%\WhipCursor\settings.json`.
 | `CrackAudio.cs` | crack synthesis, WAV loader, polyphonic WinMM `waveOut` playback |
 | `WhipApp.cs` | tray icon, hotkey, idle-aware frame loop |
 | `SettingsForm.cs` | dark settings window |
+| `Progress.cs` | crack counter + unlock, encrypted and tamper-checked with Windows DPAPI |
