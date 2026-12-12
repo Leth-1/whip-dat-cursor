@@ -1,4 +1,4 @@
-﻿using System.Drawing.Drawing2D;
+using System.Drawing.Drawing2D;
 using System.Numerics;
 
 namespace WhipCursor;
@@ -8,7 +8,7 @@ namespace WhipCursor;
 /// twist (width changes as flat leather turns), lit-side sheen, cut-edge rim, and a braided
 /// leather handle with a pointed pommel at the hotspot. Allocation-free per frame.
 /// </summary>
-internal sealed class WhipRenderer : IDisposable
+internal sealed partial class WhipRenderer : IDisposable
 {
     const int N = WhipPhysics.Points;
     public const double FlashDuration = 0.17;
@@ -46,9 +46,10 @@ internal sealed class WhipRenderer : IDisposable
 
     float shadowDx, shadowDy;
 
-    public static int RequiredSurface(float scale)
+    public static int RequiredSurface(WhipPhysics ph, float scale)
     {
-        int s = (int)(2f * (WhipPhysics.BaseHandle + WhipPhysics.MaxStrandLength + 95f) * scale) + 64;
+        float extra = ph.Style == WhipStyle.Master ? 140f : 95f; // feathers + serpent head
+        int s = (int)(2f * (ph.BaseHandle + ph.MaxStrandLength + extra) * scale) + 64;
         return (s + 63) & ~63;
     }
 
@@ -78,6 +79,13 @@ internal sealed class WhipRenderer : IDisposable
                 if (p.Y < minY) minY = p.Y; else if (p.Y > maxY) maxY = p.Y;
             }
         }
+        if (ph.Style == WhipStyle.Master)
+        {
+            // feathers around the upper handle, golden head at the lash tip
+            Grow(ref minX, ref minY, ref maxX, ref maxY, ph.HandleTip, 95f * s);
+            Grow(ref minX, ref minY, ref maxX, ref maxY, ph.Butt, 14f * s);
+            Grow(ref minX, ref minY, ref maxX, ref maxY, ph.Strands[0].P[^1], 62f * s);
+        }
         foreach (var f in flashes)
         {
             if (now - f.T0 > FlashDuration) continue;
@@ -89,14 +97,27 @@ internal sealed class WhipRenderer : IDisposable
         return RectangleF.FromLTRB(minX - m, minY - m, maxX + m + 5f * s, maxY + m + 7f * s);
     }
 
+    static void Grow(ref float minX, ref float minY, ref float maxX, ref float maxY, Vector2 c, float r)
+    {
+        minX = MathF.Min(minX, c.X - r); maxX = MathF.Max(maxX, c.X + r);
+        minY = MathF.Min(minY, c.Y - r); maxY = MathF.Max(maxY, c.Y + r);
+    }
+
     public void Draw(Graphics g, WhipPhysics ph, double now)
     {
-        float s = ph.Scale;
-        EnsureResources(ph);
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.PixelOffsetMode = PixelOffsetMode.Half;
         g.CompositingQuality = CompositingQuality.HighSpeed;
         g.CompositingMode = CompositingMode.SourceOver;
+        if (ph.Style == WhipStyle.Master) DrawMaster(g, ph, now);
+        else DrawLeather(g, ph);
+        DrawFlashes(g, ph.Scale, now, ph.Style == WhipStyle.Master);
+    }
+
+    void DrawLeather(Graphics g, WhipPhysics ph)
+    {
+        float s = ph.Scale;
+        EnsureResources(ph);
 
         var strands = ph.Strands;
         for (int i = 0; i < strands.Length; i++) BuildStrand(strands[i], i, s);
@@ -144,15 +165,20 @@ internal sealed class WhipRenderer : IDisposable
         g.FillEllipse(pommelBrush, pommelBall);
         g.FillEllipse(specBrush, pommelSpec);
         g.Restore(state);
+    }
 
-        // ---- crack shock flash ----
+    /// <summary>Crack shock: radial streaks and an expanding ring (golden sparks for the master whip).</summary>
+    void DrawFlashes(Graphics g, float s, double now, bool golden)
+    {
+        var line = golden ? Color.FromArgb(255, 214, 120) : Color.FromArgb(245, 242, 236);
+        var ring = golden ? Color.FromArgb(255, 190, 90) : Color.FromArgb(230, 228, 222);
         foreach (var f in flashes)
         {
             float p = (float)((now - f.T0) / FlashDuration);
             if (p < 0f || p > 1f) continue;
             float fade = (1f - p) * (1f - p);
             flashPen.Width = (1.6f - 0.8f * p) * s;
-            flashPen.Color = Color.FromArgb((int)(210 * fade * f.Power), 245, 242, 236);
+            flashPen.Color = Color.FromArgb((int)(210 * fade * f.Power), line);
             for (int k = 0; k < 8; k++)
             {
                 float a = f.Angle + k * (MathF.Tau / 8f) + 0.3f * MathF.Sin(k * 2.7f);
@@ -160,7 +186,7 @@ internal sealed class WhipRenderer : IDisposable
                 var c = new Vector2(MathF.Cos(a), MathF.Sin(a));
                 g.DrawLine(flashPen, f.Pos.X + c.X * r1, f.Pos.Y + c.Y * r1, f.Pos.X + c.X * r2, f.Pos.Y + c.Y * r2);
             }
-            flashPen.Color = Color.FromArgb((int)(120 * fade), 230, 228, 222);
+            flashPen.Color = Color.FromArgb((int)(120 * fade), ring);
             float rr = (6f + 44f * p) * s;
             g.DrawEllipse(flashPen, f.Pos.X - rr, f.Pos.Y - rr, rr * 2, rr * 2);
         }
@@ -290,6 +316,8 @@ internal sealed class WhipRenderer : IDisposable
     public void Dispose()
     {
         DisposeHandleParts();
+        DisposeMaster();
+        mLashRim.Dispose(); mLash.Dispose(); mLashShade.Dispose(); mLashSheen.Dispose(); mEye.Dispose(); mEyeDark.Dispose(); braidPath.Dispose();
         shadowPath.Dispose(); rimPath.Dispose(); sheenPath.Dispose(); rimBrush.Dispose(); sheenBrush.Dispose(); shadowBrush.Dispose(); strandBrush.Dispose(); specBrush.Dispose();
         flashPen.Dispose(); shadowMatrix.Dispose();
     }

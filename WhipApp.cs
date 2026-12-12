@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
@@ -17,7 +17,7 @@ internal sealed class WhipApp : ApplicationContext
 
     readonly AppSettings settings = AppSettings.Load();
     readonly OverlayWindow overlay = new();
-    readonly WhipPhysics physics = new();
+    WhipPhysics physics;
     readonly WhipRenderer renderer = new();
     readonly CrackDetector detector = new();
     readonly CrackAudio audio = new(Path.Combine(AppContext.BaseDirectory, "sounds"));
@@ -28,7 +28,8 @@ internal sealed class WhipApp : ApplicationContext
     readonly Stopwatch clock = Stopwatch.StartNew();
     readonly bool hotkeyOk;
 
-    bool enabled, visible, needReset = true, timerBoosted, exiting;
+    bool enabled, visible, needReset = true, timerBoosted, exiting, countDirty;
+    double lastCountSave;
     double lastT, lastTopmost, lastDpiCheck = -10, lastFrameT;
     Vector2 lastCursor;
     int idleFrames;
@@ -36,6 +37,7 @@ internal sealed class WhipApp : ApplicationContext
 
     public WhipApp()
     {
+        physics = new WhipPhysics(settings.Style);
         appIcon = IconArt.CreateIcon(32);
 
         var menu = new ContextMenuStrip();
@@ -56,7 +58,8 @@ internal sealed class WhipApp : ApplicationContext
             onChanged: OnSettingsChanged,
             onToggle: () => SetEnabled(form.ToggleChecked),
             onTest: TestCrack,
-            onQuit: Quit);
+            onQuit: Quit,
+            onWhipChanged: ApplyWhip);
 
         SystemEvents.SessionEnding += OnSessionEnding;
         SystemEvents.DisplaySettingsChanged += OnDisplayChanged;
@@ -104,6 +107,40 @@ internal sealed class WhipApp : ApplicationContext
         idleFrames = 0;
     }
 
+    /// <summary>Switches between the leather and the master whip.</summary>
+    void ApplyWhip()
+    {
+        settings.Save();
+        countDirty = false;
+        if (physics.Style == settings.Style) return;
+        physics = new WhipPhysics(settings.Style);
+        scale = -1;           // forces SetScale + a surface big enough for this whip
+        lastDpiCheck = -10;
+        needReset = true;
+        idleFrames = 0;
+    }
+
+    /// <summary>Counts a real crack; the master whip unlocks at 10,000.</summary>
+    void CountCrack(double now)
+    {
+        bool wasLocked = !settings.IsMasterUnlocked;
+        settings.TotalCracks++;
+        if (wasLocked && settings.IsMasterUnlocked)
+        {
+            settings.MasterUnlocked = true;
+            settings.Save();
+            countDirty = false;
+            tray.ShowBalloonTip(6000, "Meisterpeitsche freigeschaltet!",
+                $"{AppSettings.Fmt(AppSettings.MasterUnlockCracks)} Knalle geschafft. Wähle sie in den Einstellungen unter „Peitsche“.", ToolTipIcon.Info);
+        }
+        else
+        {
+            countDirty = true;
+            if (now - lastCountSave > 10) { settings.Save(); countDirty = false; lastCountSave = now; }
+        }
+        if (form.Visible) form.UpdateWhipUi();
+    }
+
     void ShowSettings()
     {
         if (!form.Visible) form.Show();
@@ -126,6 +163,7 @@ internal sealed class WhipApp : ApplicationContext
     {
         if (exiting) return;
         exiting = true;
+        if (countDirty) settings.Save();
         Application.Idle -= OnIdle;
         SystemEvents.SessionEnding -= OnSessionEnding;
         SystemEvents.DisplaySettingsChanged -= OnDisplayChanged;
@@ -141,7 +179,11 @@ internal sealed class WhipApp : ApplicationContext
         ExitThread();
     }
 
-    void OnSessionEnding(object sender, SessionEndingEventArgs e) => CursorHider.Restore();
+    void OnSessionEnding(object sender, SessionEndingEventArgs e)
+    {
+        CursorHider.Restore();
+        if (countDirty) { settings.Save(); countDirty = false; }
+    }
     void OnDisplayChanged(object sender, EventArgs e) { lastDpiCheck = -10; needReset = true; }
 
     // ------------------------------------------------------------------ loop
@@ -215,6 +257,7 @@ internal sealed class WhipApp : ApplicationContext
             audio.Play(settings.Gain * power);
             renderer.AddFlash(physics.CrackPos, physics.CrackVel, now, power);
             flashing = true;
+            CountCrack(now);
         }
 
         bool active = moved || flashing || physics.Motion > 0.015f * scale;
@@ -235,7 +278,7 @@ internal sealed class WhipApp : ApplicationContext
         if (MathF.Abs(s - scale) < 0.001f) return;
         scale = s;
         physics.SetScale(s);
-        overlay.EnsureSurface(WhipRenderer.RequiredSurface(s));
+        overlay.EnsureSurface(WhipRenderer.RequiredSurface(physics, s));
         idleFrames = 0;
     }
 

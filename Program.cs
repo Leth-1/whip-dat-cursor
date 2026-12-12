@@ -13,7 +13,7 @@ internal static class Program
         if (cmd == "--watchdog" && args.Length > 1 && int.TryParse(args[1], out int pid)) { RunWatchdog(pid); return 0; }
         if (cmd == "--restore-cursor") { CursorHider.Restore(); return 0; }
         if (cmd == "--make-icon" && args.Length > 1) { IconArt.SaveIco(args[1]); return 0; }
-        if (cmd == "--self-test" && args.Length > 1) return SelfTest.Run(args[1]);
+        if (cmd == "--self-test" && args.Length > 1) return SelfTest.Run(args[1], args.Length > 2 && args[2] == "master" ? WhipStyle.Master : WhipStyle.Leather);
 
         // If a previous run was killed while the pointer was hidden, bring it back first.
         CursorHider.Restore();

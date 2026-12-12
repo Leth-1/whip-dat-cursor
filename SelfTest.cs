@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.Drawing.Imaging;
 using System.Numerics;
 using System.Text;
@@ -30,21 +30,23 @@ internal static class SelfTest
         return e2;                                                                  // final rest until 7 s
     }
 
-    public static int Run(string outDir)
+    public static int Run(string outDir, WhipStyle style = WhipStyle.Leather)
     {
         Directory.CreateDirectory(outDir);
         var log = new StringBuilder();
         const float fps = 144f, dt = 1f / fps;
         const float scale = 1.25f;
 
-        var ph = new WhipPhysics();
+        var ph = new WhipPhysics(style);
         ph.SetScale(scale);
+        bool big = style == WhipStyle.Master;
+        int TW = big ? 560 : 420, TH = big ? 640 : 470, CX = big ? 210 : 150, CY = big ? 80 : 70;
         using var rd = new WhipRenderer();
         var det = new CrackDetector();
         float thr = CrackDetector.Threshold(55, scale);
         log.AppendLine($"threshold(sens=55, scale={scale}) = {thr:F0} px/s");
 
-        int S = WhipRenderer.RequiredSurface(scale);
+        int S = WhipRenderer.RequiredSurface(ph, scale);
         using var surf = new Bitmap(S, S, PixelFormat.Format32bppPArgb);
         using var g = Graphics.FromImage(surf);
 
@@ -98,7 +100,6 @@ internal static class SelfTest
 
             if (snap < snaps.Length && t >= snaps[snap])
             {
-                const int TW = 420, TH = 470;
                 g.ResetTransform(); g.Clear(Color.Transparent); g.TranslateTransform(-ox, -oy); rd.Draw(g, ph, t); g.ResetTransform();
                 var tile = new Bitmap(TW, TH, PixelFormat.Format32bppArgb);
                 using (var tg = Graphics.FromImage(tile))
@@ -106,7 +107,7 @@ internal static class SelfTest
                     bool dark = (snap & 1) == 1;
                     tg.Clear(dark ? Color.FromArgb(32, 33, 36) : Color.FromArgb(238, 236, 231));
                     // place the cursor at (150, 70) inside the tile
-                    tg.DrawImage(surf, new Rectangle(0, 0, TW, TH), new Rectangle(S / 2 - 150, S / 2 - 70, TW, TH), GraphicsUnit.Pixel);
+                    tg.DrawImage(surf, new Rectangle(0, 0, TW, TH), new Rectangle(S / 2 - CX, S / 2 - CY, TW, TH), GraphicsUnit.Pixel);
                     using var font = new Font("Segoe UI", 10f);
                     tg.DrawString($"t = {t:F2}s", font, dark ? Brushes.White : Brushes.Black, 6, 6);
                 }
@@ -121,19 +122,19 @@ internal static class SelfTest
         // contact sheet
         const int cols = 5;
         int rows = (tiles.Count + cols - 1) / cols;
-        using (var sheet = new Bitmap(cols * 420, rows * 470))
+        using (var sheet = new Bitmap(cols * TW, rows * TH))
         {
             using (var sg = Graphics.FromImage(sheet))
             {
                 sg.Clear(Color.Gray);
-                for (int i = 0; i < tiles.Count; i++) sg.DrawImage(tiles[i].bmp, (i % cols) * 420, (i / cols) * 470);
+                for (int i = 0; i < tiles.Count; i++) sg.DrawImage(tiles[i].bmp, (i % cols) * TW, (i / cols) * TH);
             }
             sheet.Save(Path.Combine(outDir, "contact.png"), ImageFormat.Png);
         }
         foreach (var t in tiles) t.bmp.Dispose();
 
         // close-up of the rest pose at 2x for detail checking
-        var ph2 = new WhipPhysics(); ph2.SetScale(2.4f); ph2.Reset(new Vector2(200, 80));
+        var ph2 = new WhipPhysics(style); ph2.SetScale(big ? 1.9f : 2.4f); ph2.Reset(new Vector2(200, 80));
         for (int i = 0; i < 600; i++) ph2.Step(new Vector2(200, 80), new Vector2(200, 80), dt);
         using (var close = new Bitmap(700, 1250, PixelFormat.Format32bppPArgb))
         using (var cg = Graphics.FromImage(close))
@@ -144,6 +145,21 @@ internal static class SelfTest
         }
 
         IconArt.Render(256).Save(Path.Combine(outDir, "icon.png"), ImageFormat.Png);
+
+        // settings window (offscreen), locked and unlocked
+        foreach (var (name, cracks) in new[] { ("settings_locked.png", 3412L), ("settings_master.png", 10_000L) })
+        {
+            var st = new AppSettings { TotalCracks = cracks, Whip = "Master" };
+            using var form = new SettingsForm(st, IconArt.CreateIcon(32), true, false, true, () => { }, () => { }, () => { }, () => { }, () => { });
+            form.StartPosition = FormStartPosition.Manual;
+            form.Location = new Point(-4000, -4000);
+            form.ShowInTaskbar = false;
+            form.Show();
+            Application.DoEvents();
+            using var shot = new Bitmap(form.Width, form.Height);
+            form.DrawToBitmap(shot, new Rectangle(0, 0, form.Width, form.Height));
+            shot.Save(Path.Combine(outDir, name), ImageFormat.Png);
+        }
         var clip = CrackSynth.Create(1000);
         CrackSynth.SaveWav(Path.Combine(outDir, "crack_sample.wav"), clip);
         log.AppendLine($"crack sample: {clip.Length} samples ({clip.Length / (float)CrackAudio.Rate:F2}s)");

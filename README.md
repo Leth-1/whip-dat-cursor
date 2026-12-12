@@ -8,6 +8,8 @@ A native Windows desktop app that replaces your mouse pointer, system-wide, with
 
 ![Preview](docs/preview.png)
 
+<img src="docs/master.png" alt="Master whip" height="360" align="right">
+
 ## Features
 
 - **System-wide**: a transparent, click-through, always-on-top overlay. It works over the desktop, browsers and every other app.
@@ -39,6 +41,7 @@ dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile
 | Settings | left-click the tray icon |
 | Quit | tray menu → *Beenden* |
 | Click point | the pointed tip of the pommel (top end of the handle) |
+| Master whip | unlocks after 10,000 real cracks (counter in the settings window); switch between *Leder* and *Meister* there |
 | Custom sounds | put `.wav` files in a `sounds` folder next to the exe |
 | Emergency pointer restore | `WhipCursor.exe --restore-cursor` |
 
@@ -61,6 +64,7 @@ Settings are stored in `%APPDATA%\WhipCursor\settings.json`.
 |---|---|
 | `WhipPhysics.cs` | fixed-timestep (240 Hz) Verlet simulation and crack detection |
 | `WhipRenderer.cs` | GDI+ drawing: shadow, rim, leather strands, sheen, braided handle, crack flash |
+| `WhipRenderer.Master.cs` | the golden master whip: carved handle, jade scales, feathers, braided lash, serpent head |
 | `OverlayWindow.cs` | layered click-through window, premultiplied DIB, `UpdateLayeredWindow` |
 | `CursorHider.cs` | swaps system cursors for a blank one (`SetSystemCursor`) and restores them (`SPI_SETCURSORS`) |
 | `CrackAudio.cs` | crack synthesis, WAV loader, polyphonic WinMM `waveOut` playback |

@@ -1,4 +1,4 @@
-﻿namespace WhipCursor;
+namespace WhipCursor;
 
 /// <summary>Small dark control panel: on/off, volume, sensitivity, size, test crack, quit.</summary>
 internal sealed class SettingsForm : Form
@@ -11,17 +11,20 @@ internal sealed class SettingsForm : Form
     static readonly Color ButtonColor = Color.FromArgb(46, 42, 39);
 
     readonly AppSettings settings;
-    readonly Action onChanged, onToggle, onTest, onQuit;
+    readonly Action onChanged, onToggle, onTest, onQuit, onWhipChanged;
     readonly CheckBox toggle;
+    readonly Button leatherButton, masterButton;
+    readonly Label crackCount;
+    static readonly Color GoldColor = Color.FromArgb(168, 120, 28);
     readonly TrackBar volume, sensitivity, size;
     readonly Label volumeValue, sensitivityValue, sizeValue;
     bool syncing;
 
     public SettingsForm(AppSettings settings, Icon icon, bool hotkeyOk, bool customSounds, bool audioOk,
-        Action onChanged, Action onToggle, Action onTest, Action onQuit)
+        Action onChanged, Action onToggle, Action onTest, Action onQuit, Action onWhipChanged)
     {
         this.settings = settings;
-        this.onChanged = onChanged; this.onToggle = onToggle; this.onTest = onTest; this.onQuit = onQuit;
+        this.onChanged = onChanged; this.onToggle = onToggle; this.onTest = onTest; this.onQuit = onQuit; this.onWhipChanged = onWhipChanged;
 
         SuspendLayout();
         AutoScaleMode = AutoScaleMode.Dpi;
@@ -34,7 +37,7 @@ internal sealed class SettingsForm : Form
         BackColor = Bg;
         ForeColor = Fg;
         Font = new Font("Segoe UI", 10f);
-        ClientSize = new Size(400, 540);
+        ClientSize = new Size(400, 624);
 
         Controls.Add(new Label
         {
@@ -57,13 +60,21 @@ internal sealed class SettingsForm : Form
         toggle.CheckedChanged += (_, _) => { UpdateToggleLook(); if (!syncing) onToggle(); };
         Controls.Add(toggle);
 
-        volume = AddSlider("Lautstärke", 158, 0, 100, out volumeValue);
-        sensitivity = AddSlider("Empfindlichkeit", 242, 0, 100, out sensitivityValue);
-        size = AddSlider("Größe", 326, 50, 200, out sizeValue);
+        Controls.Add(new Label { Text = "Peitsche", Location = new Point(20, 156), Size = new Size(160, 24), ForeColor = Fg });
+        crackCount = new Label { Location = new Point(170, 156), Size = new Size(210, 24), TextAlign = ContentAlignment.TopRight, ForeColor = Muted };
+        Controls.Add(crackCount);
+        leatherButton = MakeButton("Leder", new Point(20, 184), new Size(175, 40));
+        leatherButton.Click += (_, _) => SelectWhip("Leather");
+        masterButton = MakeButton("Meister", new Point(205, 184), new Size(175, 40));
+        masterButton.Click += (_, _) => SelectWhip("Master");
 
-        var test = MakeButton("Knall testen", new Point(20, 418), new Size(175, 40));
+        volume = AddSlider("Lautstärke", 244, 0, 100, out volumeValue);
+        sensitivity = AddSlider("Empfindlichkeit", 328, 0, 100, out sensitivityValue);
+        size = AddSlider("Größe", 412, 50, 200, out sizeValue);
+
+        var test = MakeButton("Knall testen", new Point(20, 502), new Size(175, 40));
         test.Click += (_, _) => onTest();
-        var quit = MakeButton("Beenden", new Point(205, 418), new Size(175, 40));
+        var quit = MakeButton("Beenden", new Point(205, 502), new Size(175, 40));
         quit.Click += (_, _) => onQuit();
 
         string hint = hotkeyOk ? "Strg + Alt + W schaltet die Peitsche ein/aus." : "Hotkey Strg + Alt + W ist von einem anderen Programm belegt.";
@@ -73,7 +84,7 @@ internal sealed class SettingsForm : Form
         Controls.Add(new Label
         {
             Text = hint, ForeColor = Muted, Font = new Font("Segoe UI", 9f),
-            Location = new Point(20, 470), Size = new Size(360, 64),
+            Location = new Point(20, 554), Size = new Size(360, 64),
         });
 
         volume.ValueChanged += (_, _) => { settings.Volume = volume.Value; UpdateValueLabels(); if (!syncing) onChanged(); };
@@ -94,6 +105,36 @@ internal sealed class SettingsForm : Form
         syncing = false;
         UpdateToggleLook();
         UpdateValueLabels();
+        UpdateWhipUi();
+    }
+
+    void SelectWhip(string whip)
+    {
+        if (whip == "Master" && !settings.IsMasterUnlocked)
+        {
+            long left = AppSettings.MasterUnlockCracks - settings.TotalCracks;
+            MessageBox.Show(this, $"Die Meisterpeitsche wird nach {AppSettings.Fmt(AppSettings.MasterUnlockCracks)} Peitschenknallen freigeschaltet.\nNoch {AppSettings.Fmt(left)} Knalle.",
+                "Meisterpeitsche gesperrt", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        if (settings.Whip == whip) return;
+        settings.Whip = whip;
+        UpdateWhipUi();
+        onWhipChanged();
+    }
+
+    /// <summary>Refreshes the whip buttons and the crack counter.</summary>
+    public void UpdateWhipUi()
+    {
+        bool unlocked = settings.IsMasterUnlocked, master = settings.Style == WhipStyle.Master;
+        crackCount.Text = unlocked
+            ? $"{AppSettings.Fmt(settings.TotalCracks)} Knalle"
+            : $"{AppSettings.Fmt(settings.TotalCracks)} / {AppSettings.Fmt(AppSettings.MasterUnlockCracks)} Knalle";
+        leatherButton.BackColor = master ? ButtonColor : OnColor;
+        leatherButton.ForeColor = master ? Fg : Color.White;
+        masterButton.Text = unlocked ? "★ Meister" : "Meister (gesperrt)";
+        masterButton.BackColor = master ? GoldColor : ButtonColor;
+        masterButton.ForeColor = master ? Color.White : unlocked ? Fg : Muted;
     }
 
     public bool ToggleChecked => toggle.Checked;

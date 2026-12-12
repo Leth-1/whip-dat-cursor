@@ -1,4 +1,4 @@
-﻿using System.Numerics;
+using System.Numerics;
 
 namespace WhipCursor;
 
@@ -18,11 +18,17 @@ internal sealed class Strand
 /// Strands: Verlet chains with gravity, air drag, distance + soft bending constraints, rooted in
 /// the handle's collar.
 /// </summary>
+internal enum WhipStyle
+{
+    /// <summary>Black leather flogger with many straps.</summary>
+    Leather,
+    /// <summary>Golden master whip: ornate handle, one thick braided lash, serpent head at the tip.</summary>
+    Master,
+}
+
 internal sealed class WhipPhysics
 {
     public const int Points = 16;
-    public const float BaseHandle = 74f;
-    public const float MaxStrandLength = 218f;
 
     const float Gravity = 2600f;                // px/s² at scale 1
     const float BaseDrag = 2.6f;                // 1/s, always
@@ -43,6 +49,10 @@ internal sealed class WhipPhysics
     Vector2 handlePrev;
     float accumulator;
 
+    public readonly WhipStyle Style;
+    public readonly float BaseHandle;       // handle length at scale 1
+    public readonly float MaxStrandLength;  // longest strand at scale 1
+    readonly float dragMul = 1f, bendMul = 1f; // a round braided lash: less air drag, stiffer near the handle
     public float Scale { get; private set; } = 1f;
     public float HandleLength => BaseHandle * Scale;
 
@@ -51,23 +61,37 @@ internal sealed class WhipPhysics
     public float CrackMetric;   // max over the frame of |v_tip| - |v_root| (px/s)
     public Vector2 CrackPos, CrackVel;
 
-    public WhipPhysics(int count = 10, int seed = 7)
+    public WhipPhysics(WhipStyle style = WhipStyle.Leather)
     {
-        var r = new Random(seed);
-        Strands = new Strand[count];
-        for (int i = 0; i < count; i++)
+        Style = style;
+        if (style == WhipStyle.Master)
         {
-            float u = count == 1 ? 0 : i / (float)(count - 1) * 2f - 1f; // -1..1 across the collar
-            Strands[i] = new Strand
-            {
-                BaseLength = 172f + (1f - MathF.Abs(u)) * 26f + (float)r.NextDouble() * 20f,
-                Offset = u * 5.2f,
-                Fan = u,
-                Phase = (float)r.NextDouble() * MathF.Tau,
-                WidthMul = 0.9f + (float)r.NextDouble() * 0.2f,
-                Shade = 9 + r.Next(12),
-            };
+            BaseHandle = 92f;
+            dragMul = 0.55f;
+            bendMul = 1.35f;
+            Strands = new[] { new Strand { BaseLength = 300f, Offset = 0f, Fan = 0f, Phase = 0f, WidthMul = 1f, Shade = 0 } };
         }
+        else
+        {
+            const int count = 10;
+            BaseHandle = 74f;
+            var r = new Random(7);
+            Strands = new Strand[count];
+            for (int i = 0; i < count; i++)
+            {
+                float u = i / (float)(count - 1) * 2f - 1f; // -1..1 across the collar
+                Strands[i] = new Strand
+                {
+                    BaseLength = 172f + (1f - MathF.Abs(u)) * 26f + (float)r.NextDouble() * 20f,
+                    Offset = u * 5.2f,
+                    Fan = u,
+                    Phase = (float)r.NextDouble() * MathF.Tau,
+                    WidthMul = 0.9f + (float)r.NextDouble() * 0.2f,
+                    Shade = 9 + r.Next(12),
+                };
+            }
+        }
+        MaxStrandLength = Strands.Max(s => s.BaseLength);
         SetScale(1f);
     }
 
@@ -114,7 +138,7 @@ internal sealed class WhipPhysics
         if (n > 16) { n = 16; accumulator = 0f; }
         accumulator = Math.Clamp(accumulator - n * h, -h, h);
         const float ratio = 1f;
-        float slowSpeed = SlowSpeed * Scale, quad = QuadDrag / Scale;
+        float slowSpeed = SlowSpeed * Scale, quad = QuadDrag * dragMul / Scale;
         float handleRet = MathF.Exp(-HandleDamping * h);
         float gStep = Gravity * Scale * h * h;
         float invH = 1f / h;
@@ -175,7 +199,7 @@ internal sealed class WhipPhysics
                         var C = P[j] - (P[j - 1] + P[j + 1]) * 0.5f;
                         bool prevFree = j > 1;
                         float sum = prevFree ? 1.5f : 1.25f;
-                        var corr = C * (BendStiffness * BendProfile[j] / sum);
+                        var corr = C * (MathF.Min(0.6f, BendStiffness * bendMul * BendProfile[j]) / sum);
                         P[j] -= corr;
                         if (prevFree) P[j - 1] += corr * 0.5f;
                         P[j + 1] += corr * 0.5f;
