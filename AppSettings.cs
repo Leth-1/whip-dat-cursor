@@ -9,8 +9,9 @@ internal sealed class AppSettings
     public int Volume { get; set; } = 70;        // 0..100
     public int Sensitivity { get; set; } = 55;   // 0..100 (higher = cracks with gentler flicks)
     public int SizePercent { get; set; } = 100;  // 50..200
-    public long TotalCracks { get; set; }         // real cracks (not test cracks), all time
-    public bool MasterUnlocked { get; set; }
+    // progress lives in the encrypted progress.dat (see Progress.cs), never in settings.json
+    [JsonIgnore] public long TotalCracks { get; set; }   // real cracks (not test cracks), all time
+    [JsonIgnore] public bool MasterUnlocked { get; set; }
     public string Whip { get; set; } = "Leather"; // "Leather" | "Master"
 
     public const long MasterUnlockCracks = 10_000;
@@ -28,16 +29,18 @@ internal sealed class AppSettings
 
     public static AppSettings Load()
     {
+        AppSettings s = null;
         try
         {
-            if (File.Exists(FilePath))
-            {
-                var s = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath));
-                if (s != null) { s.Clamp(); return s; }
-            }
+            if (File.Exists(FilePath)) s = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath));
         }
         catch { /* corrupted file -> defaults */ }
-        return new AppSettings();
+        s ??= new AppSettings();
+        Progress.TryLoad(Progress.DefaultPath, out long cracks, out bool unlocked);
+        s.TotalCracks = cracks;
+        s.MasterUnlocked = unlocked;
+        s.Clamp();
+        return s;
     }
 
     public void Save()
@@ -45,12 +48,13 @@ internal sealed class AppSettings
         try
         {
             Directory.CreateDirectory(Dir);
-            // write a temp file and swap it in, so the settings (and the crack count) are never half-written
+            // write a temp file and swap it in, so the settings are never half-written
             string tmp = FilePath + ".tmp";
             File.WriteAllText(tmp, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
             File.Move(tmp, FilePath, overwrite: true);
         }
         catch { /* settings are a convenience; never crash over them */ }
+        Progress.Save(Progress.DefaultPath, TotalCracks, IsMasterUnlocked);
     }
 
     void Clamp()

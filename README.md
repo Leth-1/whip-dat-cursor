@@ -41,7 +41,7 @@ dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile
 | Settings | left-click the tray icon |
 | Quit | tray menu → *Beenden* |
 | Click point | the pointed tip of the pommel (top end of the handle) |
-| Master whip | unlocks after 10,000 real cracks (counter in the settings window); switch between *Leder* and *Meister* there |
+| Master whip | unlocks after 10,000 real cracks (counter in the settings window); switch between *Leder* and *Meister* there. The counter is stored DPAPI-encrypted in `%APPDATA%\WhipCursor\progress.dat`, bound to your Windows account; a modified file resets it to 0 |
 | Custom sounds | put `.wav` files in a `sounds` folder next to the exe |
 | Emergency pointer restore | `WhipCursor.exe --restore-cursor` |
 

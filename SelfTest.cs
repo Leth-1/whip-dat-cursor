@@ -146,6 +146,23 @@ internal static class SelfTest
 
         IconArt.Render(256).Save(Path.Combine(outDir, "icon.png"), ImageFormat.Png);
 
+        // progress file: round trip, tamper detection
+        string pf = Path.Combine(outDir, "progress_test.dat");
+        Progress.Save(pf, 9_876, false);
+        bool ok1 = Progress.TryLoad(pf, out long c1, out bool u1);
+        log.AppendLine($"progress round trip: ok={ok1} cracks={c1} unlocked={u1} (expect True 9876 False)");
+        log.AppendLine($"progress file contains plain number: {File.ReadAllText(pf).Contains("9876")}");
+        var raw = File.ReadAllBytes(pf); raw[raw.Length / 2] ^= 0x5A; File.WriteAllBytes(pf, raw);
+        bool ok2 = Progress.TryLoad(pf, out long c2, out bool u2);
+        log.AppendLine($"progress after tampering: ok={ok2} cracks={c2} unlocked={u2} (expect False 0 False)");
+        File.WriteAllText(pf, "WCP1;99999;1");
+        bool ok3 = Progress.TryLoad(pf, out long c3, out bool u3);
+        log.AppendLine($"progress hand-written plain text: ok={ok3} cracks={c3} unlocked={u3} (expect False 0 False)");
+        File.Delete(pf);
+        var cheat = System.Text.Json.JsonSerializer.Deserialize<AppSettings>("{\"TotalCracks\":99999,\"MasterUnlocked\":true,\"Whip\":\"Master\"}");
+        log.AppendLine($"settings.json cheat: cracks={cheat.TotalCracks} unlocked={cheat.IsMasterUnlocked} style={cheat.Style} (expect 0 False Leather)");
+        log.AppendLine($"settings.json written fields: {System.Text.Json.JsonSerializer.Serialize(new AppSettings { TotalCracks = 5, MasterUnlocked = true })}");
+
         // settings window (offscreen), locked and unlocked
         foreach (var (name, cracks) in new[] { ("settings_locked.png", 3412L), ("settings_master.png", 10_000L) })
         {
