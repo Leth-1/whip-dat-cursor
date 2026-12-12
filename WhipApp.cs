@@ -20,7 +20,8 @@ internal sealed class WhipApp : ApplicationContext
     WhipPhysics physics;
     readonly WhipRenderer renderer = new();
     readonly CrackDetector detector = new();
-    readonly CrackAudio audio = new(Path.Combine(AppContext.BaseDirectory, "sounds"));
+    static readonly string SoundsDir = Path.Combine(AppContext.BaseDirectory, "sounds");
+    CrackAudio audio;   // rebuilt when the crack sound changes
     readonly NotifyIcon tray;
     readonly ToolStripMenuItem trayToggle;
     readonly Icon appIcon;
@@ -38,6 +39,7 @@ internal sealed class WhipApp : ApplicationContext
     public WhipApp()
     {
         physics = new WhipPhysics(settings.Style);
+        audio = new CrackAudio(SoundsDir, settings.CustomSound);
         appIcon = IconArt.CreateIcon(32);
 
         var menu = new ContextMenuStrip();
@@ -59,7 +61,10 @@ internal sealed class WhipApp : ApplicationContext
             onToggle: () => SetEnabled(form.ToggleChecked),
             onTest: TestCrack,
             onQuit: Quit,
-            onWhipChanged: ApplyWhip);
+            onWhipChanged: ApplyWhip,
+            onPickSound: PickSound,
+            onResetSound: ResetSound);
+        UpdateSoundUi();
 
         SystemEvents.SessionEnding += OnSessionEnding;
         SystemEvents.DisplaySettingsChanged += OnDisplayChanged;
@@ -105,6 +110,67 @@ internal sealed class WhipApp : ApplicationContext
         settings.Save();
         lastDpiCheck = -10; // re-evaluate size immediately
         idleFrames = 0;
+    }
+
+    // ------------------------------------------------------------------ crack sound
+
+    /// <summary>Uses <paramref name="path"/> (mp3, wav, m4a, …) as the crack sound.</summary>
+    /// <returns>An error message, or null on success.</returns>
+    string PickSound(string path)
+    {
+        if (SoundLoader.Load(path, CrackAudio.Rate) == null)
+            return "Diese Datei konnte nicht als Sound gelesen werden.\nUnterstützt: MP3, WAV, M4A/AAC, WMA, FLAC.";
+        try
+        {
+            // keep a private copy, so the sound still works if the original is moved or deleted
+            Directory.CreateDirectory(AppSettings.Dir);
+            string ext = Path.GetExtension(path).ToLowerInvariant();
+            string dest = Path.Combine(AppSettings.Dir, "custom-sound" + ext);
+            string tmp = dest + ".tmp";
+            File.Copy(path, tmp, overwrite: true);
+            DeleteCustomSoundFiles();
+            File.Move(tmp, dest);
+            settings.CustomSound = dest;
+            settings.CustomSoundName = Path.GetFileName(path);
+            settings.Save();
+        }
+        catch (Exception e) { return "Der Sound konnte nicht gespeichert werden:\n" + e.Message; }
+        RebuildAudio();
+        audio.Play(settings.Gain);  // preview
+        return null;
+    }
+
+    void ResetSound()
+    {
+        DeleteCustomSoundFiles();
+        settings.CustomSound = null;
+        settings.CustomSoundName = null;
+        settings.Save();
+        RebuildAudio();
+        audio.Play(settings.Gain);
+    }
+
+    static void DeleteCustomSoundFiles()
+    {
+        try
+        {
+            foreach (var old in Directory.GetFiles(AppSettings.Dir, "custom-sound.*"))
+                if (!old.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)) File.Delete(old);
+        }
+        catch { /* a leftover file does no harm */ }
+    }
+
+    void RebuildAudio()
+    {
+        audio.Dispose();
+        audio = new CrackAudio(SoundsDir, settings.CustomSound);
+        UpdateSoundUi();
+    }
+
+    void UpdateSoundUi()
+    {
+        if (audio.CustomFileLoaded) form.UpdateSoundUi(settings.CustomSoundName ?? "eigener Sound", true);
+        else form.UpdateSoundUi(audio.UsingCustomSounds ? "Ordner „sounds“" : "Standard", false);
     }
 
     /// <summary>Switches between the leather and the master whip.</summary>

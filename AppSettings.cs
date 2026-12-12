@@ -13,6 +13,8 @@ internal sealed class AppSettings
     [JsonIgnore] public long TotalCracks { get; set; }   // real cracks (not test cracks), all time
     [JsonIgnore] public bool MasterUnlocked { get; set; }
     public string Whip { get; set; } = "Leather"; // "Leather" | "Master"
+    public string CustomSound { get; set; }       // copy of the chosen sound in the settings folder, or null
+    public string CustomSoundName { get; set; }   // original file name, for display
 
     public const long MasterUnlockCracks = 10_000;
     /// <summary>German thousands separator (the app runs with invariant globalization).</summary>
@@ -21,7 +23,7 @@ internal sealed class AppSettings
     [JsonIgnore] public bool IsMasterUnlocked => MasterUnlocked || TotalCracks >= MasterUnlockCracks;
     [JsonIgnore] public WhipStyle Style => Whip == "Master" && IsMasterUnlocked ? WhipStyle.Master : WhipStyle.Leather;
 
-    static string Dir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "WhipCursor");
+    public static string Dir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "WhipCursor");
     static string FilePath => Path.Combine(Dir, "settings.json");
 
     /// <summary>Perceptual volume curve.</summary>

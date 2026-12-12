@@ -18,17 +18,25 @@ internal sealed class CrackAudio : IDisposable
     int next, lastClip = -1;
 
     public bool UsingCustomSounds { get; }
+    /// <summary>The sound picked in the settings window loaded fine and is in use.</summary>
+    public bool CustomFileLoaded { get; }
     public bool HasOutput => voices.Length > 0;
 
-    public CrackAudio(string customDir)
+    /// <param name="customFile">Sound chosen in the settings window (mp3/wav/…); wins over the folder.</param>
+    public CrackAudio(string customDir, string customFile = null)
     {
         try
         {
-            if (Directory.Exists(customDir))
+            if (!string.IsNullOrEmpty(customFile) && File.Exists(customFile))
             {
-                foreach (var f in Directory.GetFiles(customDir, "*.wav").OrderBy(x => x))
+                var c = SoundLoader.Load(customFile, Rate);
+                if (c != null && c.Length > 0) { clips.Add(c); CustomFileLoaded = true; }
+            }
+            if (clips.Count == 0 && Directory.Exists(customDir))
+            {
+                foreach (var f in Directory.GetFiles(customDir).Where(x => SoundLoader.Extensions.Contains(Path.GetExtension(x).ToLowerInvariant())).OrderBy(x => x))
                 {
-                    var c = WavLoader.Load(f, Rate);
+                    var c = SoundLoader.Load(f, Rate);
                     if (c != null && c.Length > 0) clips.Add(c);
                 }
             }
@@ -321,6 +329,17 @@ internal static class WavLoader
             mono[f] = sum / ch;
         }
 
+        return Finish(mono, rate, targetRate);
+    }
+
+    /// <summary>
+    /// Shared clean-up for every loaded sound: resample to <paramref name="targetRate"/>, normalize,
+    /// cut leading silence so the crack starts instantly, cap at 3 s with a short fade-out.
+    /// </summary>
+    public static float[] Finish(float[] mono, int rate, int targetRate)
+    {
+        int frames = mono.Length;
+        if (frames == 0) return null;
         if (rate != targetRate)
         {
             int outLen = (int)((long)frames * targetRate / rate);
@@ -338,7 +357,6 @@ internal static class WavLoader
         float peak = 0;
         foreach (var v in mono) peak = MathF.Max(peak, MathF.Abs(v));
         if (peak < 1e-4f) return null;
-        // cut leading silence so the crack starts instantly
         int start = 0;
         while (start < mono.Length && MathF.Abs(mono[start]) < peak * 0.02f) start++;
         start = Math.Max(0, start - targetRate / 500);
@@ -346,8 +364,12 @@ internal static class WavLoader
         var outp = new float[len2];
         float g = 0.97f / peak;
         for (int i = 0; i < len2; i++) outp[i] = mono[start + i] * g;
+        if (mono.Length - start > len2)
+        {
+            int fade = Math.Min(len2, targetRate / 20); // 50 ms, so a cut-off long file doesn't click
+            for (int i = 0; i < fade; i++) outp[len2 - 1 - i] *= i / (float)fade;
+        }
         return outp;
     }
-
     static string Tag(byte[] b, int o) => System.Text.Encoding.ASCII.GetString(b, o, 4);
 }

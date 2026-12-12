@@ -167,7 +167,8 @@ internal static class SelfTest
         foreach (var (name, cracks) in new[] { ("settings_locked.png", 3412L), ("settings_master.png", 10_000L) })
         {
             var st = new AppSettings { TotalCracks = cracks, Whip = "Master" };
-            using var form = new SettingsForm(st, IconArt.CreateIcon(32), true, false, true, () => { }, () => { }, () => { }, () => { }, () => { });
+            using var form = new SettingsForm(st, IconArt.CreateIcon(32), true, false, true, () => { }, () => { }, () => { }, () => { }, () => { }, _ => null, () => { });
+            form.UpdateSoundUi(name == "settings_master.png" ? "peitsche_knall.mp3" : "Standard", name == "settings_master.png");
             form.StartPosition = FormStartPosition.Manual;
             form.Location = new Point(-4000, -4000);
             form.ShowInTaskbar = false;

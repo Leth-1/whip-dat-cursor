@@ -42,7 +42,8 @@ dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile
 | Quit | tray menu → *Beenden* |
 | Click point | the pointed tip of the pommel (top end of the handle) |
 | Master whip | unlocks after 10,000 real cracks (counter in the settings window); switch between *Leder* and *Meister* there. The counter is stored DPAPI-encrypted in `%APPDATA%\WhipCursor\progress.dat`, bound to your Windows account; a modified file resets it to 0 |
-| Custom sounds | put `.wav` files in a `sounds` folder next to the exe |
+| Custom sound | *Eigener Sound…* in the settings window: pick an MP3, WAV, M4A/AAC, WMA or FLAC (decoded by Windows Media Foundation, trimmed, max. 3 s); *Standard-Knall* goes back to the built-in crack |
+| Sound folder | or put `.wav`/`.mp3` files in a `sounds` folder next to the exe (one is picked at random per crack) |
 | Emergency pointer restore | `WhipCursor.exe --restore-cursor` |
 
 Settings are stored in `%APPDATA%\WhipCursor\settings.json`.
@@ -70,4 +71,5 @@ Settings are stored in `%APPDATA%\WhipCursor\settings.json`.
 | `CrackAudio.cs` | crack synthesis, WAV loader, polyphonic WinMM `waveOut` playback |
 | `WhipApp.cs` | tray icon, hotkey, idle-aware frame loop |
 | `SettingsForm.cs` | dark settings window |
+| `MediaDecoder.cs` | MP3/M4A/WMA/FLAC decoding via Media Foundation's source reader |
 | `Progress.cs` | crack counter + unlock, encrypted and tamper-checked with Windows DPAPI |

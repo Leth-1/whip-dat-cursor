@@ -13,6 +13,15 @@ internal static class Program
         if (cmd == "--watchdog" && args.Length > 1 && int.TryParse(args[1], out int pid)) { RunWatchdog(pid); return 0; }
         if (cmd == "--restore-cursor") { CursorHider.Restore(); return 0; }
         if (cmd == "--make-icon" && args.Length > 1) { IconArt.SaveIco(args[1]); return 0; }
+        if (cmd == "--decode" && args.Length > 2)
+        {
+            // dev: decode any supported sound exactly like the app does and save the result as WAV
+            var clip = SoundLoader.Load(args[1], CrackAudio.Rate);
+            if (clip == null) { Console.WriteLine("FAILED"); return 1; }
+            CrackSynth.SaveWav(args[2], clip);
+            Console.WriteLine($"OK {clip.Length} samples ({clip.Length / (float)CrackAudio.Rate:F3} s)");
+            return 0;
+        }
         if (cmd == "--self-test" && args.Length > 1) return SelfTest.Run(args[1], args.Length > 2 && args[2] == "master" ? WhipStyle.Master : WhipStyle.Leather);
 
         // If a previous run was killed while the pointer was hidden, bring it back first.
